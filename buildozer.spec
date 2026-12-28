@@ -5,7 +5,7 @@ package.domain = dev.johnnyfinch
 source.dir = .
 source.include_exts = py
 source.exclude_dirs = tests,p4a-recipes,.github,.buildozer,bin,.venv
-version = 0.2.0
+version = 0.3.0
 requirements = python3,kivy==2.3.0,pillow,pyjnius,bleak,async_timeout,typing_extensions
 orientation = portrait
 fullscreen = 0

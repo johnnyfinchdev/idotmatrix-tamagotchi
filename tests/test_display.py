@@ -27,7 +27,7 @@ class FakeClient:
         FakeClient.written.extend(data)
 
 
-def test_connect_and_upload(tmp_path, monkeypatch):
+def test_connect_and_upload(monkeypatch):
     async def scan():
         await asyncio.sleep(0)
         return [ADDRESS]
@@ -37,7 +37,7 @@ def test_connect_and_upload(tmp_path, monkeypatch):
 
     async def run():
         statuses = []
-        display = Display(str(tmp_path / "pet.gif"), statuses.append)
+        display = Display(statuses.append)
         gif = sprites.to_gif(Pet.new(now=0))
         await display.show(gif)
         assert not FakeClient.written  # sin conexión no envía, pero lo recuerda

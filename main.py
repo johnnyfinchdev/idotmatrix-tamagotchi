@@ -36,7 +36,7 @@ class TamagotchiApp(App):
         self.loop = asyncio.get_running_loop()
         self.save_path = os.path.join(self.user_data_dir, "pet.json")
         self.pet = Pet.load(self.save_path)
-        self.display = Display(os.path.join(self.user_data_dir, "pet.gif"), self.set_status)
+        self.display = Display(self.set_status)
         self.frame = 0
         self.sent = None
         self.reaction = None

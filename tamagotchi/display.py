@@ -5,8 +5,21 @@ import asyncio
 import logging
 
 from idotmatrix import Common, ConnectionManager, Gif
+from idotmatrix.const import UUID_WRITE_DATA
 
 log = logging.getLogger(__name__)
+
+# Android negocia un MTU de 517, pero no deja escribir más de 512 bytes de golpe
+MAX_WRITE = 512
+
+
+async def send_gif(client, gif: bytes) -> None:
+    """Como `Gif.uploadUnprocessed`, limitando el trozo y sin ocultar errores."""
+    char = client.services.get_characteristic(UUID_WRITE_DATA)
+    size = min(char.max_write_without_response_size, MAX_WRITE)
+    for block in Gif()._createPayloads(gif):
+        for i in range(0, len(block), size):
+            await client.write_gatt_char(UUID_WRITE_DATA, block[i:i + size], response=True)
 
 
 def fix_android_client(client_class) -> None:
@@ -21,8 +34,7 @@ def fix_android_client(client_class) -> None:
 class Display:
     """Se ejecuta en el mismo bucle asyncio que Kivy, en el hilo principal."""
 
-    def __init__(self, gif_path: str, on_status) -> None:
-        self.gif_path = gif_path
+    def __init__(self, on_status) -> None:
         self.on_status = on_status
         self.connected = False
         self._pending: bytes | None = None
@@ -47,12 +59,13 @@ class Display:
         async with self._lock:
             conn = ConnectionManager()
             try:
+                self.connected = False
+                await self._drop()
                 self.on_status("Buscando pantalla...")
                 devices = await conn.scan()
                 if not devices:
                     self.on_status("No encuentro ninguna pantalla IDM-*")
                     return
-                await self._drop()
                 await conn.connectByAddress(devices[0])
                 await Common().setBrightness(50)
                 self.connected = True
@@ -68,25 +81,25 @@ class Display:
             if not self.connected or self._pending is None:
                 return
             gif, self._pending = self._pending, None
-            with open(self.gif_path, "wb") as fh:
-                fh.write(gif)
             try:
-                # La librería devuelve False en vez de lanzar la excepción
-                ok = await Gif().uploadUnprocessed(self.gif_path) is not False
-            except Exception:
+                await send_gif(ConnectionManager().client, gif)
+            except Exception as error:  # los errores de BLE varían según el móvil
                 log.exception("fallo al enviar")
-                ok = False
-            if not ok or not ConnectionManager().client.is_connected:
                 self.connected = False
                 self._pending = gif
-                self.on_status("Se perdió la conexión. Pulsa Conectar.")
+                # Hay que soltar la conexión o la pantalla no vuelve a anunciarse
+                await self._drop()
+                self.on_status(f"Error al enviar: {error}. Pulsa Conectar.")
 
     async def _drop(self) -> None:
         conn = ConnectionManager()
+        client, conn.client = conn.client, None  # la librería no lo recrea solo
+        if client is None:
+            return
         try:
-            await conn.disconnect()
-        finally:
-            conn.client = None  # la librería no lo recrea si cambia la dirección
+            await client.disconnect()  # aunque figure como desconectado
+        except Exception:
+            log.exception("fallo al desconectar")
 
     async def disconnect(self) -> None:
         async with self._lock:

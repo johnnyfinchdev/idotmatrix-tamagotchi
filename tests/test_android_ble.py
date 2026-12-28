@@ -40,7 +40,7 @@ class Java:
         return self
 
     def requestMtu(self, _mtu):
-        self.callback.onMtuChanged(247, 0)
+        self.callback.onMtuChanged(517, 0)
         return True
 
     def discoverServices(self):
@@ -51,6 +51,8 @@ class Java:
         return [self.service]
 
     def writeCharacteristic(self, _characteristic):
+        if len(self.value) > 512:  # límite de Android para un atributo GATT
+            raise ValueError("value should not be longer than 512")
         self.written.extend(self.value)
         self.callback.onCharacteristicWrite(2, 0)
         return True
@@ -112,7 +114,7 @@ def test_bleak_fails_without_the_fix(android):
         client.is_connected
 
 
-def test_connect_send_and_reconnect(android, tmp_path, monkeypatch):
+def test_connect_send_and_reconnect(android, monkeypatch):
     java, client_class = android
     fix_android_client(client_class)
 
@@ -123,7 +125,7 @@ def test_connect_send_and_reconnect(android, tmp_path, monkeypatch):
 
     async def run():
         statuses = []
-        display = Display(str(tmp_path / "pet.gif"), statuses.append)
+        display = Display(statuses.append)
         gif = sprites.to_gif(Pet.new(now=0))
         display.show(gif)
         for _ in range(2):  # conectar y volver a pulsar Conectar
@@ -134,6 +136,10 @@ def test_connect_send_and_reconnect(android, tmp_path, monkeypatch):
             assert statuses[-1] == f"Conectado a {ADDRESS}"
             assert display.connected
             assert bytes(java.written).endswith(gif)
-        await display.disconnect()
+        # Un fallo al enviar suelta la conexión y enseña el motivo
+        java.writeCharacteristic = lambda _c: False
+        await display.show(gif)
+        assert not display.connected and cm.ConnectionManager().client is None
+        assert statuses[-1].startswith("Error al enviar: ")
 
     asyncio.run(asyncio.wait_for(run(), 10))
