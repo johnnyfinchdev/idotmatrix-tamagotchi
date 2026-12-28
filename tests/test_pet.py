@@ -1,8 +1,11 @@
 import io
+import json
+from pathlib import Path
 
+import pytest
 from PIL import Image
 
-from tamagotchi import sprites
+from tamagotchi import sprites, webpet
 from tamagotchi.pet import HATCH_AGE, Pet
 
 HOUR = 3600
@@ -82,3 +85,21 @@ def test_gif_is_32x32_and_animated():
         with Image.open(io.BytesIO(sprites.to_gif(pet))) as img:
             assert img.size == (32, 32)
             assert img.n_frames > 1
+
+
+@pytest.mark.parametrize("state", webpet.STATES)
+def test_frames_match_idotmatrix_web(state):
+    original = json.loads((Path(__file__).parent / "frames_web.json").read_text())
+    for f in range(4):
+        assert webpet.frame(state, f).tobytes().hex() == original[state][f], f
+
+
+def test_actions_pick_their_reaction():
+    pet = hatched()
+    assert pet.act("feed")[1] == "comer"
+    pet.hunger = 100
+    assert pet.act("feed")[1] == "no"
+    assert pet.act("play")[1] == "jugar"
+    assert pet.act("clean")[1] == "banar"
+    assert pet.act("toggle_sleep")[1] is None
+    assert pet.act("play")[1] == "no"

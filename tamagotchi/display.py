@@ -9,6 +9,15 @@ from idotmatrix import Common, ConnectionManager, Gif
 log = logging.getLogger(__name__)
 
 
+def fix_android_client(client_class) -> None:
+    """Arregla un fallo de bleak 0.22.3 en Android.
+
+    `is_connected` usa `__callbacks`, que sólo se crea dentro de `connect()`,
+    y la librería iDotMatrix lo consulta antes de conectar por primera vez.
+    """
+    client_class._BleakClientP4Android__callbacks = None
+
+
 class Display:
     """Se ejecuta en el mismo bucle asyncio que Kivy, en el hilo principal."""
 

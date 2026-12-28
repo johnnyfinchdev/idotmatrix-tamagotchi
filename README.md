@@ -6,6 +6,9 @@ iDotMatrix de 32x32 por Bluetooth LE. Hecha con Python y Kivy.
 ## Cómo se juega
 - El huevo eclosiona en un minuto; la mascota es adulta a las 24 h.
 - Botones: Comer, Jugar, Limpiar, Dormir, Medicina y Nueva (sólo si murió).
+- Las animaciones son las de la mascota de
+  [idotmatrix-web](https://github.com/johnnyfinchdev/idotmatrix-web) (GPL-3.0). El huevo,
+  la lápida, la cruz de enfermo y la caca son propios de esta app.
 - Barras de la pantalla LED: comida, ánimo, energía y salud.
 - El tiempo también pasa con la app cerrada. Una noche no la mata; días de abandono sí.
 

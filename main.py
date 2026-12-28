@@ -14,8 +14,10 @@ from kivy.uix.progressbar import ProgressBar
 from kivy.utils import platform
 
 from tamagotchi import sprites
-from tamagotchi.display import Display
+from tamagotchi.display import Display, fix_android_client
 from tamagotchi.pet import Pet
+
+REACTION_SECONDS = 6
 
 STATS = (("Comida", "hunger"), ("Ánimo", "happiness"), ("Energía", "energy"),
          ("Higiene", "hygiene"), ("Salud", "health"))
@@ -27,14 +29,18 @@ class TamagotchiApp(App):
     def build(self):
         if platform == "android":
             # Las clases Java de bleak deben cargarse desde el hilo principal
-            import bleak.backends.p4android.client  # noqa: F401
             import bleak.backends.p4android.scanner  # noqa: F401
+            from bleak.backends.p4android.client import BleakClientP4Android
+
+            fix_android_client(BleakClientP4Android)
         self.loop = asyncio.get_running_loop()
         self.save_path = os.path.join(self.user_data_dir, "pet.json")
         self.pet = Pet.load(self.save_path)
         self.display = Display(os.path.join(self.user_data_dir, "pet.gif"), self.set_status)
         self.frame = 0
         self.sent = None
+        self.reaction = None
+        self.reaction_timer = None
 
         root = BoxLayout(orientation="vertical", padding="12dp", spacing="8dp")
         self.header = Label(size_hint_y=None, height="32dp", font_size="18sp")
@@ -59,12 +65,14 @@ class TamagotchiApp(App):
         buttons.add_widget(Button(text="Nueva", on_release=lambda _: self.new_pet()))
         buttons.add_widget(Button(text="Conectar", on_release=lambda _: self.connect()))
         root.add_widget(buttons)
-        self.status = Label(text="Sin pantalla conectada", size_hint_y=None, height="28dp")
+        self.status = Label(text="Sin pantalla conectada", size_hint_y=None,
+                            height="72dp", halign="center", valign="middle")
+        self.status.bind(size=lambda label, size: setattr(label, "text_size", size))
         root.add_widget(self.status)
 
-        Clock.schedule_interval(self.animate, sprites.FRAME_MS / 1000)
         Clock.schedule_interval(lambda _: self.refresh(), 30)
         self.refresh()
+        self.animate(0)
         return root
 
     def refresh(self):
@@ -74,8 +82,8 @@ class TamagotchiApp(App):
         self.header.text = f"{self.pet.name} · {self.pet.stage} · {hours} h · {self.pet.mood}"
         for attr, bar in self.bars.items():
             bar.value = getattr(self.pet, attr)
-        self.images = sprites.frames(self.pet)
-        gif = sprites.to_gif(self.pet)
+        self.images = sprites.frames(self.pet, self.reaction)
+        gif = sprites.to_gif(self.pet, self.reaction)
         if gif != self.sent:  # sólo se envía por Bluetooth si cambia el dibujo
             self.sent = gif
             self.display.show(gif)
@@ -88,10 +96,21 @@ class TamagotchiApp(App):
         texture.blit_buffer(img.tobytes(), colorfmt="rgb", bufferfmt="ubyte")
         texture.flip_vertical()
         self.screen.texture = texture
+        Clock.schedule_once(self.animate, sprites.frame_ms(self.pet, self.reaction) / 1000)
 
     def act(self, action):
         self.pet.update()
-        self.message.text = getattr(self.pet, action)()
+        self.message.text, reaction = self.pet.act(action)
+        self.react(reaction)
+
+    def react(self, reaction):
+        """Muestra unos segundos la animación de respuesta a una acción."""
+        if self.reaction_timer:
+            self.reaction_timer.cancel()
+        self.reaction = reaction
+        if reaction:
+            self.reaction_timer = Clock.schedule_once(
+                lambda _: self.react(None), REACTION_SECONDS)
         self.refresh()
 
     def new_pet(self):

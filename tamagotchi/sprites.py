@@ -1,63 +1,51 @@
-"""Dibuja la mascota en una rejilla de 32x32 píxeles."""
+"""Elige la animación de la mascota y le añade lo propio de este juego."""
 from __future__ import annotations
 
 import io
 
 from PIL import Image, ImageDraw
 
-SIZE = 32
+from . import webpet
+
+SIZE = webpet.SIZE
 FRAMES = 4
-FRAME_MS = 400
 
 BLACK = (0, 0, 0)
 WHITE = (255, 255, 255)
-BODY = {"feliz": (80, 220, 100), "triste": (60, 120, 255), "hambre": (255, 160, 0),
-        "sucio": (150, 130, 60), "cansado": (170, 110, 220), "dormido": (90, 90, 200),
-        "enfermo": (170, 200, 40)}
 
 
-def draw_frame(pet, frame: int) -> Image.Image:
-    img = Image.new("RGB", (SIZE, SIZE), BLACK)
-    d = ImageDraw.Draw(img)
+def state_for(pet) -> str:
+    """Animación de idotmatrix-web que corresponde al estado de la mascota."""
     mood = pet.mood
-    if mood == "muerto":
-        _grave(d, frame)
-        return img
-    if mood == "huevo":
-        wobble = (0, 1, 0, -1)[frame]
-        d.ellipse((9 + wobble, 8, 22 + wobble, 27), fill=(250, 240, 210))
-        for x, y in ((13, 13), (18, 18), (12, 21)):
-            d.rectangle((x + wobble, y, x + 1 + wobble, y + 1), fill=(90, 200, 120))
-        return img
-
-    _bars(d, pet)
-    bounce = frame % 2 if mood != "dormido" else 0
-    half = 7 if pet.stage == "bebé" else 10
-    cx, bottom = 15, 30
-    top = bottom - half * 2 + 3 + bounce
-    color = BODY[mood]
-    d.ellipse((cx - half, top, cx + half, bottom), fill=color)
-    eye_y = top + half - 2
-    mouth_y = eye_y + 4
-
-    for ex in (cx - 4, cx + 3):
-        if mood == "dormido" or (mood == "feliz" and frame == 3):
-            d.line((ex, eye_y + 1, ex + 1, eye_y + 1), fill=BLACK)
-        else:
-            d.rectangle((ex, eye_y, ex + 1, eye_y + 1), fill=BLACK)
-
+    if mood == "dormido":
+        return "dormir"
+    if mood == "enfermo":
+        return "triste"
     if mood == "feliz":
-        d.line((cx - 2, mouth_y, cx + 2, mouth_y), fill=BLACK)
-        d.point([(cx - 3, mouth_y - 1), (cx + 3, mouth_y - 1)], fill=BLACK)
-    elif mood == "hambre":
-        d.rectangle((cx - 1, mouth_y - 1, cx + 1, mouth_y + frame % 2), fill=BLACK)
-    elif mood == "dormido":
-        d.point((cx, mouth_y), fill=BLACK)
-        _z(d, 24, 14 - frame)
-    else:
-        d.line((cx - 2, mouth_y, cx + 2, mouth_y), fill=BLACK)
-        d.point([(cx - 3, mouth_y + 1), (cx + 3, mouth_y + 1)], fill=BLACK)
+        content = min(pet.hunger, pet.happiness, pet.hygiene) > 65
+        return "feliz" if content else "normal"
+    return mood
 
+
+def frame_ms(pet, reaction: str | None = None) -> int:
+    if pet.mood in ("muerto", "huevo"):
+        return 400
+    return webpet.speed(reaction or state_for(pet))
+
+
+def draw_frame(pet, frame: int, reaction: str | None = None) -> Image.Image:
+    mood = pet.mood
+    if mood in ("muerto", "huevo"):  # no existen en idotmatrix-web
+        img = Image.new("RGB", (SIZE, SIZE), BLACK)
+        d = ImageDraw.Draw(img)
+        (_grave if mood == "muerto" else _egg)(d, frame)
+        return img
+
+    img = webpet.frame(reaction or state_for(pet), frame)
+    d = ImageDraw.Draw(img)
+    _bars(d, pet)
+    if reaction:
+        return img
     if pet.sick:  # cruz roja
         d.rectangle((2, 11, 3, 16), fill=(255, 30, 30))
         d.rectangle((0, 13, 5, 14), fill=(255, 30, 30))
@@ -66,7 +54,6 @@ def draw_frame(pet, frame: int) -> Image.Image:
         d.rectangle((26, 29, 31, 31), fill=brown)
         d.rectangle((27, 27, 30, 28), fill=brown)
         d.rectangle((28, 25, 29, 26), fill=brown)
-        d.point((26 + frame, 22 - frame % 2), fill=WHITE)  # mosca
     return img
 
 
@@ -82,10 +69,11 @@ def _bars(d: ImageDraw.ImageDraw, pet) -> None:
             d.rectangle((x, 0, x + width - 1, 1), fill=color)
 
 
-def _z(d: ImageDraw.ImageDraw, x: int, y: int) -> None:
-    d.line((x, y, x + 3, y), fill=WHITE)
-    d.line((x + 3, y, x, y + 3), fill=WHITE)
-    d.line((x, y + 3, x + 3, y + 3), fill=WHITE)
+def _egg(d: ImageDraw.ImageDraw, frame: int) -> None:
+    wobble = (0, 1, 0, -1)[frame]
+    d.ellipse((9 + wobble, 8, 22 + wobble, 27), fill=(250, 240, 210))
+    for x, y in ((13, 13), (18, 18), (12, 21)):
+        d.rectangle((x + wobble, y, x + 1 + wobble, y + 1), fill=(90, 200, 120))
 
 
 def _grave(d: ImageDraw.ImageDraw, frame: int) -> None:
@@ -98,14 +86,14 @@ def _grave(d: ImageDraw.ImageDraw, frame: int) -> None:
     d.ellipse((24, 2 + frame, 28, 6 + frame), outline=WHITE)
 
 
-def frames(pet) -> list[Image.Image]:
-    return [draw_frame(pet, i) for i in range(FRAMES)]
+def frames(pet, reaction: str | None = None) -> list[Image.Image]:
+    return [draw_frame(pet, i, reaction) for i in range(FRAMES)]
 
 
-def to_gif(pet) -> bytes:
+def to_gif(pet, reaction: str | None = None) -> bytes:
     """GIF animado en bucle, listo para subir a la pantalla."""
-    first, *rest = frames(pet)
+    first, *rest = frames(pet, reaction)
     buf = io.BytesIO()
     first.save(buf, format="GIF", save_all=True, append_images=rest,
-               duration=FRAME_MS, loop=0, disposal=2)
+               duration=frame_ms(pet, reaction), loop=0, disposal=2)
     return buf.getvalue()

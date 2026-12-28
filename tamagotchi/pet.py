@@ -149,6 +149,7 @@ class Pet:
         if msg := self._blocked():
             return msg
         self.poop = False
+        self.poop_timer = 0.0
         self.hygiene = 100.0
         return "Todo limpio."
 
@@ -166,6 +167,16 @@ class Pet:
             return self._blocked() or ""
         self.sleeping = not self.sleeping
         return f"{self.name} se ha dormido." if self.sleeping else f"{self.name} se ha despertado."
+
+    def act(self, action: str) -> tuple[str, str | None]:
+        """Hace una acción y dice qué animación de respuesta toca, si hay."""
+        before = asdict(self)
+        message = getattr(self, action)()
+        if not self.alive or self.stage == "huevo":
+            return message, None
+        if asdict(self) == before and action != "clean":
+            return message, "no"
+        return message, {"feed": "comer", "play": "jugar", "clean": "banar"}.get(action)
 
     # --- Guardado ---
 
