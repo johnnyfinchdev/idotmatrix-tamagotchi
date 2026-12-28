@@ -1,1 +1,35 @@
-prueba
+# Tamagotchi iDotMatrix
+
+Mascota virtual para Android que se ve en el móvil y en una pantalla LED
+iDotMatrix de 32x32 por Bluetooth LE. Hecha con Python y Kivy.
+
+## Cómo se juega
+- El huevo eclosiona en un minuto; la mascota es adulta a las 24 h.
+- Botones: Comer, Jugar, Limpiar, Dormir, Medicina y Nueva (sólo si murió).
+- Barras de la pantalla LED: comida, ánimo, energía y salud.
+- El tiempo también pasa con la app cerrada. Una noche no la mata; días de abandono sí.
+
+## Obtener el APK
+En GitHub: **Actions → Tests y APK →** última ejecución **→ Artifacts → tamagotchi-apk**.
+Descomprime, pasa el APK al móvil y permite instalar apps de origen desconocido.
+Es un APK de depuración (Android 7 o superior).
+
+En local (Linux): `pip install buildozer==1.5.0 cython==0.29.36 && buildozer android debug`
+
+## Probar en el ordenador
+    pip install -r requirements.txt pytest
+    python main.py
+    python -m pytest
+
+## Conectar la pantalla
+Activa Bluetooth (y la ubicación en Android 11 o anterior), cierra la app oficial
+iDotMatrix y pulsa **Conectar**. Se usa la primera pantalla `IDM-*` encontrada.
+La pantalla se actualiza mientras la app está abierta.
+
+## Créditos y licencia
+Basado en el trabajo de [python3-idotmatrix-client](https://github.com/derkalle4/python3-idotmatrix-client)
+y su librería [python3-idotmatrix-library](https://github.com/derkalle4/python3-idotmatrix-library),
+de Kalle Minkner y colaboradores. El cliente es una herramienta de línea de comandos,
+así que la app usa directamente la librería en la que se apoya (versión 0.0.9, la misma
+que fija el cliente). En `idotmatrix/` van sólo los módulos necesarios, sin modificar
+salvo `__init__.py`. Licencia GPL-3.0.

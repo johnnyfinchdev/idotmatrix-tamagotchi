@@ -1,0 +1,4 @@
+# Para ejecutar en el ordenador y pasar los tests (el APK usa buildozer.spec)
+kivy==2.3.1
+pillow
+bleak==0.22.3

@@ -1,0 +1,84 @@
+import io
+
+from PIL import Image
+
+from tamagotchi import sprites
+from tamagotchi.pet import HATCH_AGE, Pet
+
+HOUR = 3600
+
+
+def hatched():
+    pet = Pet.new(now=0)
+    pet.update(now=HATCH_AGE)
+    return pet
+
+
+def test_egg_hatches():
+    pet = Pet.new(now=0)
+    assert pet.stage == "huevo"
+    assert "huevo" in pet.feed()
+    pet.update(now=HATCH_AGE)
+    assert pet.stage == "bebé"
+
+
+def test_time_passes_and_feeding_helps():
+    pet = hatched()
+    pet.update(now=HATCH_AGE + 6 * HOUR)
+    assert pet.alive and pet.hunger < 30 and pet.poop
+    before = pet.hunger
+    pet.feed()
+    assert pet.hunger == before + 30
+
+
+def test_overnight_is_survivable_but_long_neglect_is_not():
+    pet = hatched()
+    pet.update(now=HATCH_AGE + 10 * HOUR)
+    assert pet.alive
+    pet.update(now=HATCH_AGE + 72 * HOUR)
+    assert not pet.alive and pet.mood == "muerto"
+    assert "nueva" in pet.feed()
+
+
+def test_sleep_recovers_energy_and_blocks_actions():
+    pet = hatched()
+    pet.energy = 20
+    pet.toggle_sleep()
+    assert "durmiendo" in pet.play()
+    pet.update(now=HATCH_AGE + HOUR)
+    assert pet.energy > 40
+
+
+def test_medicine_only_when_sick():
+    pet = hatched()
+    assert "no está enfermo" in pet.medicine()
+    pet.sick, pet.health = True, 40
+    pet.medicine()
+    assert not pet.sick and pet.health == 70
+
+
+def test_clock_going_backwards_is_ignored():
+    pet = hatched()
+    age = pet.age
+    pet.update(now=0)
+    assert pet.age == age
+
+
+def test_save_load_and_corrupt_file(tmp_path):
+    path = str(tmp_path / "pet.json")
+    pet = hatched()
+    pet.save(path)
+    assert Pet.load(path) == pet
+    for bad in ("{", "[]", '{"nope": 1'):
+        (tmp_path / "pet.json").write_text(bad)
+        assert Pet.load(path).alive
+
+
+def test_gif_is_32x32_and_animated():
+    pet = hatched()
+    for setup in ({}, {"sleeping": True}, {"sick": True, "poop": True}, {"alive": False}):
+        for key, value in setup.items():
+            setattr(pet, key, value)
+        with Image.open(io.BytesIO(sprites.to_gif(pet))) as img:
+            assert img.size == (32, 32)
+            assert img.n_frames > 1
