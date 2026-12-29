@@ -5,7 +5,7 @@ iDotMatrix de 32x32 por Bluetooth LE. Hecha con Python y Kivy.
 
 ## Cómo se juega
 - El huevo eclosiona en un minuto; la mascota es adulta a las 24 h.
-- Botones: Comer, Jugar, Limpiar, Dormir, Medicina y Nueva (sólo si murió).
+- Botones: Comer, Jugar, Limpiar, Dormir, Medicina y Nueva (pide confirmación si sigue viva).
 - Las animaciones son las de la mascota de
   [idotmatrix-web](https://github.com/johnnyfinchdev/idotmatrix-web) (GPL-3.0). El huevo,
   la lápida, la cruz de enfermo y la caca son propios de esta app.
@@ -27,7 +27,8 @@ En local (Linux): `pip install buildozer==1.5.0 cython==0.29.36 && buildozer and
 ## Conectar la pantalla
 Activa Bluetooth (y la ubicación en Android 11 o anterior), cierra la app oficial
 iDotMatrix y pulsa **Conectar**. Se usa la primera pantalla `IDM-*` encontrada.
-La pantalla se actualiza mientras la app está abierta.
+La pantalla se actualiza mientras la app está abierta. Si se pierde la conexión,
+la app reintenta una vez y, si no puede, pide pulsar **Conectar**.
 
 ## Créditos y licencia
 Basado en el trabajo de [python3-idotmatrix-client](https://github.com/derkalle4/python3-idotmatrix-client)

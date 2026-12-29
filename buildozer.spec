@@ -5,7 +5,10 @@ package.domain = dev.johnnyfinch
 source.dir = .
 source.include_exts = py
 source.exclude_dirs = tests,p4a-recipes,.github,.buildozer,bin,.venv
-version = 0.3.0
+version = 0.4.0
+icon.filename = %(source.dir)s/icon.png
+presplash.filename = %(source.dir)s/icon.png
+android.presplash_color = #10131c
 requirements = python3,kivy==2.3.0,pillow,pyjnius,bleak,async_timeout,typing_extensions
 orientation = portrait
 fullscreen = 0

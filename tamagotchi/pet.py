@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import time
 from dataclasses import asdict, dataclass, fields
@@ -165,6 +166,9 @@ class Pet:
     def toggle_sleep(self) -> str:
         if not self.alive or self.stage == "huevo":
             return self._blocked() or ""
+        if not self.sleeping and self.energy >= 95:
+            # antes "se dormía" y despertaba en el acto
+            return f"{self.name} no tiene sueño."
         self.sleeping = not self.sleeping
         return f"{self.name} se ha dormido." if self.sleeping else f"{self.name} se ha despertado."
 
@@ -176,7 +180,8 @@ class Pet:
             return message, None
         if asdict(self) == before and action != "clean":
             return message, "no"
-        return message, {"feed": "comer", "play": "jugar", "clean": "banar"}.get(action)
+        reactions = {"feed": "comer", "play": "jugar", "clean": "banar", "medicine": "feliz"}
+        return message, reactions.get(action)
 
     # --- Guardado ---
 
@@ -192,7 +197,16 @@ class Pet:
         try:
             with open(path, encoding="utf-8") as fh:
                 data = json.load(fh)
-            known = {f.name for f in fields(cls)}
-            return cls(**{k: v for k, v in data.items() if k in known})
+            # Un dato con el tipo equivocado cerraba la app: se descarta
+            default = cls()
+            good = {}
+            for f in fields(cls):
+                value, expected = data.get(f.name), type(getattr(default, f.name))
+                if expected is float and type(value) in (int, float) and math.isfinite(value):
+                    good[f.name] = float(value)
+                elif expected is not float and type(value) is expected:
+                    good[f.name] = value
+            good.setdefault("last_update", time.time())
+            return cls(**good)
         except (OSError, ValueError, TypeError, AttributeError):
             return cls.new()

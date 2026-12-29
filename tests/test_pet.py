@@ -103,3 +103,17 @@ def test_actions_pick_their_reaction():
     assert pet.act("clean")[1] == "banar"
     assert pet.act("toggle_sleep")[1] is None
     assert pet.act("play")[1] == "no"
+
+
+def test_rested_pet_does_not_fall_asleep():
+    pet = hatched()
+    pet.energy = 100
+    assert "no tiene sueño" in pet.toggle_sleep() and not pet.sleeping
+
+
+def test_wrong_types_in_save_do_not_break_the_game(tmp_path):
+    path = tmp_path / "pet.json"
+    path.write_text('{"name": 5, "hunger": "x", "energy": NaN, "age": 100, "poop": 1}')
+    pet = Pet.load(str(path))
+    assert (pet.name, pet.hunger, pet.energy, pet.age, pet.poop) == ("Pixel", 80, 80, 100, False)
+    pet.update()

@@ -4,23 +4,31 @@ import os
 
 from kivy.app import App
 from kivy.clock import Clock
-from kivy.graphics.texture import Texture
+from kivy.core.window import Window
+from kivy.logger import Logger
+from kivy.metrics import dp, sp
 from kivy.uix.boxlayout import BoxLayout
-from kivy.uix.button import Button
 from kivy.uix.gridlayout import GridLayout
-from kivy.uix.image import Image
-from kivy.uix.label import Label
-from kivy.uix.progressbar import ProgressBar
+from kivy.uix.popup import Popup
 from kivy.utils import platform
 
-from tamagotchi import sprites
+from tamagotchi import sprites, ui
 from tamagotchi.display import Display, fix_android_client
 from tamagotchi.pet import Pet
 
 REACTION_SECONDS = 6
+MESSAGE_SECONDS = 5
+REFRESH_SECONDS = 5
 
-STATS = (("Comida", "hunger"), ("Ánimo", "happiness"), ("Energía", "energy"),
-         ("Higiene", "hygiene"), ("Salud", "health"))
+STATS = (("Comida", "hunger", ui.ORANGE), ("Ánimo", "happiness", ui.PINK),
+         ("Energía", "energy", ui.BLUE), ("Higiene", "hygiene", ui.TEAL),
+         ("Salud", "health", ui.GREEN))
+ACTIONS = (("Comer", "feed", ui.ORANGE), ("Jugar", "play", ui.PINK),
+           ("Limpiar", "clean", ui.TEAL), ("Dormir", "toggle_sleep", ui.PURPLE),
+           ("Medicina", "medicine", ui.RED))
+MOODS = {"muerto": "Ha fallecido", "huevo": "A punto de nacer", "dormido": "Durmiendo",
+         "enfermo": "Está enfermo", "hambre": "Tiene hambre", "sucio": "Necesita limpieza",
+         "cansado": "Tiene sueño", "triste": "Está triste", "feliz": "Está feliz"}
 
 
 class TamagotchiApp(App):
@@ -41,66 +49,110 @@ class TamagotchiApp(App):
         self.sent = None
         self.reaction = None
         self.reaction_timer = None
+        self.message_timer = None
+        Window.clearcolor = ui.BACKGROUND
 
-        root = BoxLayout(orientation="vertical", padding="12dp", spacing="8dp")
-        self.header = Label(size_hint_y=None, height="32dp", font_size="18sp")
-        self.screen = Image(fit_mode="contain")
-        self.message = Label(size_hint_y=None, height="32dp")
-        root.add_widget(self.header)
-        root.add_widget(self.screen)
+        root = BoxLayout(orientation="vertical", padding=dp(14), spacing=dp(10))
+
+        header = BoxLayout(orientation="vertical", size_hint_y=None, height=dp(52))
+        self.name_label = ui.Text(font_size=sp(24), bold=True)
+        self.mood_label = ui.Text(font_size=sp(14), color=ui.MUTED)
+        header.add_widget(self.name_label)
+        header.add_widget(self.mood_label)
+        root.add_widget(header)
+
+        screen_card = ui.Card(padding=dp(10), color=(0, 0, 0, 1))
+        self.screen = ui.PixelScreen()
+        screen_card.add_widget(self.screen)
+        root.add_widget(screen_card)
+
+        self.message = ui.Text(size_hint_y=None, height=dp(24), font_size=sp(15))
         root.add_widget(self.message)
 
-        stats = GridLayout(cols=2, size_hint_y=None, height="120dp")
-        self.bars = {}
-        for text, attr in STATS:
-            stats.add_widget(Label(text=text, size_hint_x=0.3))
-            self.bars[attr] = ProgressBar(max=100)
-            stats.add_widget(self.bars[attr])
+        stats = ui.Card(orientation="vertical", padding=(dp(14), dp(8)),
+                        size_hint_y=None, height=dp(156))
+        self.rows = {}
+        for text, attr, color in STATS:
+            self.rows[attr] = ui.StatRow(text, color)
+            stats.add_widget(self.rows[attr])
         root.add_widget(stats)
 
-        buttons = GridLayout(cols=3, size_hint_y=None, height="150dp", spacing="6dp")
-        for text, action in (("Comer", "feed"), ("Jugar", "play"), ("Limpiar", "clean"),
-                             ("Dormir", "toggle_sleep"), ("Medicina", "medicine")):
-            buttons.add_widget(Button(text=text, on_release=lambda _, a=action: self.act(a)))
-        buttons.add_widget(Button(text="Nueva", on_release=lambda _: self.new_pet()))
-        buttons.add_widget(Button(text="Conectar", on_release=lambda _: self.connect()))
-        root.add_widget(buttons)
-        self.status = Label(text="Sin pantalla conectada", size_hint_y=None,
-                            height="72dp", halign="center", valign="middle")
-        self.status.bind(size=lambda label, size: setattr(label, "text_size", size))
-        root.add_widget(self.status)
+        grid = GridLayout(cols=3, size_hint_y=None, height=dp(112), spacing=dp(8))
+        self.buttons = {}
+        for text, action, color in ACTIONS:
+            button = ui.RoundButton(text=text, color_base=color)
+            button.bind(on_release=lambda _, a=action: self.act(a))
+            self.buttons[action] = button
+            grid.add_widget(button)
+        self.new_button = ui.RoundButton(text="Nueva")
+        self.new_button.bind(on_release=lambda _: self.new_pet())
+        grid.add_widget(self.new_button)
+        root.add_widget(grid)
 
-        Clock.schedule_interval(lambda _: self.refresh(), 30)
+        panel = ui.Card(padding=dp(8), spacing=dp(8), size_hint_y=None, height=dp(72))
+        self.status = ui.Text(text="Sin pantalla conectada", halign="left",
+                              font_size=sp(13), color=ui.MUTED)
+        self.connect_button = ui.RoundButton(text="Conectar", color_base=ui.BLUE,
+                                             size_hint_x=None, width=dp(112))
+        self.connect_button.bind(on_release=lambda _: self.connect())
+        panel.add_widget(self.status)
+        panel.add_widget(self.connect_button)
+        root.add_widget(panel)
+
+        Clock.schedule_interval(lambda _: self.tick(), REFRESH_SECONDS)
         self.refresh()
         self.animate(0)
         return root
 
+    def tick(self):
+        self.refresh()
+        if self.display.connected:
+            self.display.check()
+
     def refresh(self):
         self.pet.update()
-        self.pet.save(self.save_path)
-        hours = int(self.pet.age // 3600)
-        self.header.text = f"{self.pet.name} · {self.pet.stage} · {hours} h · {self.pet.mood}"
-        for attr, bar in self.bars.items():
-            bar.value = getattr(self.pet, attr)
-        self.images = sprites.frames(self.pet, self.reaction)
-        gif = sprites.to_gif(self.pet, self.reaction)
+        self.save()
+        pet = self.pet
+        hours = int(pet.age // 3600)
+        age = f"{hours} h" if hours < 48 else f"{hours // 24} días"
+        self.name_label.text = pet.name
+        self.mood_label.text = f"{pet.stage.capitalize()} · {age} · {MOODS[pet.mood]}"
+        for attr, row in self.rows.items():
+            row.set(getattr(pet, attr))
+        unavailable = not pet.alive or pet.stage == "huevo"
+        for button in self.buttons.values():
+            button.disabled = unavailable
+        self.buttons["toggle_sleep"].text = "Despertar" if pet.sleeping else "Dormir"
+        # En el móvil ya hay barras grandes: la vista no repite las del panel
+        self.images = sprites.frames(pet, self.reaction, bars=False)
+        gif = sprites.to_gif(pet, self.reaction)
         if gif != self.sent:  # sólo se envía por Bluetooth si cambia el dibujo
             self.sent = gif
             self.display.show(gif)
 
+    def save(self):
+        try:
+            self.pet.save(self.save_path)
+        except OSError:  # p. ej. almacenamiento lleno: el juego sigue
+            Logger.exception("No se pudo guardar la partida")
+
     def animate(self, _dt):
         self.frame = (self.frame + 1) % len(self.images)
-        img = self.images[self.frame]
-        texture = Texture.create(size=img.size, colorfmt="rgb")
-        texture.mag_filter = "nearest"
-        texture.blit_buffer(img.tobytes(), colorfmt="rgb", bufferfmt="ubyte")
-        texture.flip_vertical()
-        self.screen.texture = texture
+        self.screen.show(self.images[self.frame])
         Clock.schedule_once(self.animate, sprites.frame_ms(self.pet, self.reaction) / 1000)
+
+    def say(self, text):
+        """Mensaje temporal debajo de la mascota."""
+        if self.message_timer:
+            self.message_timer.cancel()
+        self.message.text = text
+        self.message_timer = Clock.schedule_once(
+            lambda _: setattr(self.message, "text", ""), MESSAGE_SECONDS)
 
     def act(self, action):
         self.pet.update()
-        self.message.text, reaction = self.pet.act(action)
+        text, reaction = self.pet.act(action)
+        self.say(text)
         self.react(reaction)
 
     def react(self, reaction):
@@ -114,12 +166,30 @@ class TamagotchiApp(App):
         self.refresh()
 
     def new_pet(self):
-        if self.pet.alive:
-            self.message.text = f"{self.pet.name} sigue vivo. No lo abandones."
+        """Huevo nuevo. Si la mascota sigue viva, pide confirmación."""
+        if not self.pet.alive:
+            self.start_over()
             return
+        box = BoxLayout(orientation="vertical", padding=dp(8), spacing=dp(12))
+        box.add_widget(ui.Text(text=f"{self.pet.name} sigue con vida.\n"
+                                    "¿Empezar de cero? Se perderá la partida."))
+        row = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(8))
+        popup = Popup(title="Nueva mascota", content=box, size_hint=(0.86, None),
+                      height=dp(230))
+        cancel = ui.RoundButton(text="Cancelar")
+        cancel.bind(on_release=lambda _: popup.dismiss())
+        accept = ui.RoundButton(text="Empezar", color_base=ui.RED)
+        accept.bind(on_release=lambda _: (popup.dismiss(), self.start_over()))
+        row.add_widget(cancel)
+        row.add_widget(accept)
+        box.add_widget(row)
+        self.popup = popup
+        popup.open()
+
+    def start_over(self):
         self.pet = Pet.new()
-        self.message.text = "¡Un huevo nuevo! Eclosiona en un minuto."
-        self.refresh()
+        self.say("¡Un huevo nuevo! Eclosiona en un minuto.")
+        self.react(None)
 
     def connect(self):
         if platform != "android":
@@ -147,28 +217,33 @@ class TamagotchiApp(App):
         return [f"android.permission.{n}" for n in names]
 
     def _start_connect(self):
-        self.sent = None
         self.refresh()
         self.display.connect()
+        self.set_status("Buscando pantalla...", busy=True)
 
-    def set_status(self, text):
+    def set_status(self, text, busy=False):
+        busy = busy or self.display.busy
         self.status.text = text
+        self.status.color = ui.GREEN if self.display.connected and not busy else ui.MUTED
+        self.connect_button.disabled = busy
+        self.connect_button.text = "Espera..." if busy else "Conectar"
 
     def on_pause(self):
-        self.pet.save(self.save_path)
+        self.save()
         return True
 
     def on_resume(self):
         self.refresh()
+        self.display.check()
 
     def on_stop(self):
-        self.pet.save(self.save_path)
+        self.save()
 
 
 async def main():
     app = TamagotchiApp()
     await app.async_run(async_lib="asyncio")
-    await asyncio.wait_for(app.display.disconnect(), timeout=3)
+    await asyncio.wait_for(app.display.disconnect(), timeout=8)
 
 
 if __name__ == "__main__":

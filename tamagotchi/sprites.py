@@ -33,7 +33,8 @@ def frame_ms(pet, reaction: str | None = None) -> int:
     return webpet.speed(reaction or state_for(pet))
 
 
-def draw_frame(pet, frame: int, reaction: str | None = None) -> Image.Image:
+def draw_frame(pet, frame: int, reaction: str | None = None,
+               bars: bool = True) -> Image.Image:
     mood = pet.mood
     if mood in ("muerto", "huevo"):  # no existen en idotmatrix-web
         img = Image.new("RGB", (SIZE, SIZE), BLACK)
@@ -43,7 +44,8 @@ def draw_frame(pet, frame: int, reaction: str | None = None) -> Image.Image:
 
     img = webpet.frame(reaction or state_for(pet), frame)
     d = ImageDraw.Draw(img)
-    _bars(d, pet)
+    if bars:
+        _bars(d, pet)
     if reaction:
         return img
     if pet.sick:  # cruz roja
@@ -86,8 +88,8 @@ def _grave(d: ImageDraw.ImageDraw, frame: int) -> None:
     d.ellipse((24, 2 + frame, 28, 6 + frame), outline=WHITE)
 
 
-def frames(pet, reaction: str | None = None) -> list[Image.Image]:
-    return [draw_frame(pet, i, reaction) for i in range(FRAMES)]
+def frames(pet, reaction: str | None = None, bars: bool = True) -> list[Image.Image]:
+    return [draw_frame(pet, i, reaction, bars) for i in range(FRAMES)]
 
 
 def to_gif(pet, reaction: str | None = None) -> bytes:
