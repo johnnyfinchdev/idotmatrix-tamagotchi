@@ -103,6 +103,7 @@ def test_actions_pick_their_reaction():
     assert pet.act("clean")[1] == "banar"
     assert pet.act("toggle_sleep")[1] is None
     assert pet.act("play")[1] == "no"
+    assert pet.act("clean")[1] == "no"  # dormida no se baña
 
 
 def test_rested_pet_does_not_fall_asleep():

@@ -50,6 +50,16 @@ def test_every_button(tmp_path, monkeypatch):
         assert Pet.load(app.save_path).stage == "huevo"
         app.on_pause()
         app.on_resume()
+
+        # El widget cambia la partida con la app en segundo plano: no se pisa
+        other = Pet.load(app.save_path)
+        other.name, other.age, other.hunger = "Widget", 500, 12
+        other.save(app.save_path)
+        app.on_pause()
+        assert (app.pet.name, Pet.load(app.save_path).name) == ("Widget", "Widget")
+        app.widget_action("new")  # viva: pide confirmación
+        app.popup.dismiss()
+        assert app.pet.name == "Widget"
         checks.append(True)
 
     async def run():

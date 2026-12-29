@@ -12,7 +12,7 @@ from kivy.uix.gridlayout import GridLayout
 from kivy.uix.popup import Popup
 from kivy.utils import platform
 
-from tamagotchi import sprites, ui
+from tamagotchi import android_widget, sprites, ui
 from tamagotchi.display import Display, fix_android_client
 from tamagotchi.pet import Pet
 
@@ -44,6 +44,8 @@ class TamagotchiApp(App):
         self.loop = asyncio.get_running_loop()
         self.save_path = os.path.join(self.user_data_dir, "pet.json")
         self.pet = Pet.load(self.save_path)
+        self.stamp = None  # fecha del último guardado propio
+        self.widget_state = None
         self.display = Display(self.set_status)
         self.frame = 0
         self.sent = None
@@ -102,7 +104,25 @@ class TamagotchiApp(App):
         Clock.schedule_interval(lambda _: self.tick(), REFRESH_SECONDS)
         self.refresh()
         self.animate(0)
+        android_widget.listen(self.widget_action, self.loop)
         return root
+
+    def widget_action(self, action):
+        """Botones del widget que necesitan la app: conectar y mascota nueva."""
+        self.sync()
+        if action == "connect":
+            self.connect()
+        elif action == "new":
+            self.new_pet()
+
+    def sync(self):
+        """Si el widget ha cambiado la partida, se usa la suya."""
+        try:
+            changed = os.stat(self.save_path).st_mtime_ns != self.stamp
+        except OSError:
+            return
+        if changed and self.stamp is not None:
+            self.pet = Pet.load(self.save_path)
 
     def tick(self):
         self.refresh()
@@ -110,6 +130,7 @@ class TamagotchiApp(App):
             self.display.check()
 
     def refresh(self):
+        self.sync()
         self.pet.update()
         self.save()
         pet = self.pet
@@ -133,8 +154,15 @@ class TamagotchiApp(App):
     def save(self):
         try:
             self.pet.save(self.save_path)
+            self.stamp = os.stat(self.save_path).st_mtime_ns
         except OSError:  # p. ej. almacenamiento lleno: el juego sigue
             Logger.exception("No se pudo guardar la partida")
+        pet = self.pet
+        state = (pet.mood, pet.stage, pet.sleeping, pet.poop, int(pet.age // 3600),
+                 *(round(getattr(pet, attr)) for _, attr, _ in STATS))
+        if state != self.widget_state:
+            self.widget_state = state
+            android_widget.refresh()
 
     def animate(self, _dt):
         self.frame = (self.frame + 1) % len(self.images)
@@ -150,6 +178,7 @@ class TamagotchiApp(App):
             lambda _: setattr(self.message, "text", ""), MESSAGE_SECONDS)
 
     def act(self, action):
+        self.sync()
         self.pet.update()
         text, reaction = self.pet.act(action)
         self.say(text)
@@ -188,6 +217,7 @@ class TamagotchiApp(App):
 
     def start_over(self):
         self.pet = Pet.new()
+        self.stamp = None  # la nueva sustituye a la guardada
         self.say("¡Un huevo nuevo! Eclosiona en un minuto.")
         self.react(None)
 
@@ -229,6 +259,7 @@ class TamagotchiApp(App):
         self.connect_button.text = "Espera..." if busy else "Conectar"
 
     def on_pause(self):
+        self.sync()
         self.save()
         return True
 
@@ -237,6 +268,7 @@ class TamagotchiApp(App):
         self.display.check()
 
     def on_stop(self):
+        self.sync()
         self.save()
 
 

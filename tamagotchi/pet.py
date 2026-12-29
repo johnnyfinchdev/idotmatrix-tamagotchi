@@ -178,7 +178,8 @@ class Pet:
         message = getattr(self, action)()
         if not self.alive or self.stage == "huevo":
             return message, None
-        if asdict(self) == before and action != "clean":
+        # Limpiar lo ya limpio también muestra el baño, salvo si está dormida
+        if asdict(self) == before and (action != "clean" or self.sleeping):
             return message, "no"
         reactions = {"feed": "comer", "play": "jugar", "clean": "banar", "medicine": "feliz"}
         return message, reactions.get(action)

@@ -4,8 +4,13 @@ package.name = idotmatrixtamagotchi
 package.domain = dev.johnnyfinch
 source.dir = .
 source.include_exts = py
-source.exclude_dirs = tests,p4a-recipes,.github,.buildozer,bin,.venv
-version = 0.4.0
+source.exclude_dirs = android,tools,tests,p4a-recipes,.github,.buildozer,bin,.venv
+version = 0.5.0
+# Widget de la pantalla de inicio
+android.add_src = android/src
+android.add_resources = android/res
+android.manifest.launch_mode = singleTask
+p4a.hook = tools/p4a_hook.py
 icon.filename = %(source.dir)s/icon.png
 presplash.filename = %(source.dir)s/icon.png
 android.presplash_color = #10131c

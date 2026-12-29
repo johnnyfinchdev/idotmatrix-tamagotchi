@@ -12,6 +12,20 @@ iDotMatrix de 32x32 por Bluetooth LE. Hecha con Python y Kivy.
 - Barras de la pantalla LED: comida, ánimo, energía y salud.
 - El tiempo también pasa con la app cerrada. Una noche no la mata; días de abandono sí.
 
+## Widget
+Mantén pulsada la pantalla de inicio → **Widgets** → **Tamagotchi iDotMatrix**.
+Tiene la mascota animada, las barras y todos los botones, y comparte la partida con la app.
+
+- Comer, Jugar, Limpiar, Dormir y Medicina funcionan sin abrir la app.
+- **Conectar pantalla LED** abre la app: un widget no puede usar el Bluetooth de la app.
+  La pantalla LED recibe los cambios hechos en el widget al volver a la app.
+- **Nueva** abre la app para confirmar (si la mascota ha muerto, no hace falta).
+- Sin tocarlo, se actualiza cada 30 minutos.
+
+Las reglas están en `tamagotchi/pet.py` y en `android/src/.../PetLogic.java`;
+`tests/test_widget.py` comprueba que coinciden. `android/res` se genera con
+`python -m tools.make_widget_res`.
+
 ## Obtener el APK
 En GitHub: **Actions → Tests y APK →** última ejecución **→ Artifacts → tamagotchi-apk**.
 Descomprime, pasa el APK al móvil y permite instalar apps de origen desconocido.

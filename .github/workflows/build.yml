@@ -42,6 +42,11 @@ jobs:
             -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
       - run: pip install buildozer==1.5.0 cython==0.29.36 setuptools
       - run: buildozer -v android debug
+      - name: Comprobar que el APK lleva el widget
+        run: |
+          aapt=$(find ~/.buildozer -type f -name aapt | sort | tail -1)
+          "$aapt" dump xmltree bin/*.apk AndroidManifest.xml | grep PetWidget
+          "$aapt" list bin/*.apk | grep pet_widget
       - uses: actions/upload-artifact@v4
         with:
           name: tamagotchi-apk
